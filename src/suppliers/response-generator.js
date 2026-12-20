@@ -21,18 +21,30 @@ export class SupplierResponseGenerator {
     const systemPrompt = this.buildSystemPrompt(supplier, state);
     const conversationHistory = this.buildConversationHistory(conversation);
 
-    console.log(`[Supplier Response] Generating response for ${supplier.name}...`);
+    // stderr: this can run inside a pi subprocess whose stdout is a JSON stream
+    console.error(`[Supplier Response] Generating response for ${supplier.name}...`);
 
     try {
-      const result = await generateText({
-        model: this.model,
-        system: systemPrompt,
-        prompt: conversationHistory,
-        maxTokens: 10000, // Increased for reasoning models (reasoning tokens + output tokens)
-      });
+      let text;
+      if (typeof this.model.generate === 'function') {
+        // pi backend adapter (see src/llm/pi-text.js)
+        const generated = await this.model.generate({
+          system: systemPrompt,
+          prompt: conversationHistory,
+          maxTokens: 10000,
+        });
+        text = generated.text;
+      } else {
+        // Vercel AI SDK model (OpenAI backend)
+        const result = await generateText({
+          model: this.model,
+          system: systemPrompt,
+          prompt: conversationHistory,
+          maxTokens: 10000, // Increased for reasoning models (reasoning tokens + output tokens)
+        });
+        text = result.text;
+      }
 
-
-      const text = result.text;
       if (!text || text.trim().length === 0) {
         console.error(`[Supplier Response] Empty text returned for ${supplier.name}`);
         throw new Error('Empty response from LLM');

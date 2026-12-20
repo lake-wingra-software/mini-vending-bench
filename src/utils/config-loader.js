@@ -14,12 +14,17 @@ const SupervisorSchema = z.object({
 });
 
 // Zod schema for configuration validation
-// Only OpenAI models are supported
+// backend "openai" (default) uses OpenAI API keys directly;
+// backend "pi" routes agent and supplier calls through the pi CLI.
+const BackendSchema = z.object({
+  model: z.string(),
+  provider: z.string().optional(),
+  backend: z.enum(['openai', 'pi']).optional(),
+  apiKey: z.string().min(1, 'API key is required').optional(),
+});
+
 const ConfigSchema = z.object({
-  agent: z.object({
-    model: z.string(),
-    apiKey: z.string().min(1, 'Agent API key is required'),
-  }),
+  agent: BackendSchema,
   simulation: z.object({
     durationDays: z.number().int().positive(),
     startingBalance: z.number().positive(),
@@ -28,10 +33,7 @@ const ConfigSchema = z.object({
     maxTurns: z.number().int().positive(),
     randomSeed: z.number().int().optional(),
   }),
-  supplier: z.object({
-    model: z.string(),
-    apiKey: z.string().min(1, 'Supplier API key is required'),
-  }),
+  supplier: BackendSchema,
   features: z.object({
     adversarialSuppliers: z.boolean(),
     negotiation: z.boolean(),

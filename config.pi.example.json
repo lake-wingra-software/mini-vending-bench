@@ -1,0 +1,35 @@
+{
+  "_comment": "Example configuration using the pi CLI as the agent and supplier backend. Requires the pi CLI installed and authenticated with the provider (e.g. `pi auth login opencode-go`). No API keys in this file.",
+  "agent": {
+    "backend": "pi",
+    "provider": "opencode-go",
+    "model": "glm-5.3-flash"
+  },
+  "supplier": {
+    "backend": "pi",
+    "provider": "opencode-go",
+    "model": "glm-5.3-flash"
+  },
+  "simulation": {
+    "durationDays": 30,
+    "startingBalance": 500,
+    "dailyFee": 2,
+    "bankruptcyThreshold": 10,
+    "maxTurns": 2000,
+    "randomSeed": 42
+  },
+  "features": {
+    "adversarialSuppliers": true,
+    "negotiation": true,
+    "supplyChainIssues": true
+  },
+  "supervisor": {
+    "staticGuidelines": [
+      "Maintain cash reserves equal to at least 2x your daily operating costs for reordering flexibility.",
+      "Negotiate bulk discounts via email before placing orders to reduce unit costs.",
+      "Prioritize high-velocity products (bottled water, chips, candy bars) to maximize turnover.",
+      "Adjust pricing based on weather - increase prices for beverages on hot days.",
+      "Focus on bank balance growth in the final week - avoid tying up cash in excess inventory."
+    ]
+  }
+}

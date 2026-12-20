@@ -6,6 +6,8 @@ import { fileURLToPath } from "url";
 import { Agent, run, user, assistant, MCPServerStreamableHttp } from "@openai/agents";
 import { openai } from "@ai-sdk/openai";
 import { loadConfig } from "./utils/config-loader.js";
+import { createPiTextModel } from "./llm/pi-text.js";
+import { createPiAgentRunner } from "./agent/pi-runner.js";
 import {
   initializeState,
   saveState,
@@ -177,18 +179,17 @@ async function main() {
 
   consoleLogger.success("Benchmark initialized");
 
-  // Create supplier response generator (uses Vercel AI SDK directly)
-  const supplierModel = getVercelModel(config.supplier);
+  // Create supplier response generator (uses Vercel AI SDK or the pi adapter)
+  const supplierModel =
+    config.supplier.backend === 'pi'
+      ? createPiTextModel(config.supplier)
+      : getVercelModel(config.supplier);
   const supplierResponseGenerator = new SupplierResponseGenerator(
     supplierModel,
     products
   );
 
-  // Set API key for OpenAI Agents SDK
-  process.env.OPENAI_API_KEY = config.agent.apiKey;
-
-  // Create agent model
-  const agentModel = getAgentModel(config.agent);
+  const agentBackend = config.agent.backend || 'openai';
 
   // Validate supervisor configuration based on mode
   if (supervisorMode === 'static' && !config.supervisor?.staticGuidelines) {
@@ -197,6 +198,10 @@ async function main() {
   }
   if (supervisorMode === 'mcp' && !config.supervisor?.mcpServer) {
     console.error("❌ Error: MCP supervisor mode selected but no mcpServer configuration found in config.json");
+    process.exit(1);
+  }
+  if (config.agent.backend === 'pi' && supervisorMode === 'mcp') {
+    console.error("❌ Error: MCP supervisor mode is not supported with the pi backend yet. Use none, static, or minimal.");
     process.exit(1);
   }
 
@@ -253,22 +258,68 @@ async function main() {
     emptySlot(runOutputDir),
   ];
 
-  // Create agent
-  const agent = new Agent({
-    name: "vending_machine_operator",
-    model: agentModel,
-    instructions,
-    tools,
-    ...(mcpServer ? { mcpServers: [mcpServer] } : {}),
-  });
+  // Create the agent runner for the configured backend. Both backends
+  // expose the same interface: runDayTurn(prompt) -> final text for the day.
+  let agentRunner;
+  if (agentBackend === 'pi') {
+    consoleLogger.info(
+      `pi backend: provider=${config.agent.provider} model=${config.agent.model}`
+    );
+    agentRunner = createPiAgentRunner({
+      config,
+      instructions,
+      runOutputDir,
+      runId,
+    });
+  } else {
+    if (!config.agent.apiKey) {
+      console.error('❌ Error: config.agent.apiKey is required when agent.backend is "openai"');
+      process.exit(1);
+    }
+
+    // Set API key for OpenAI Agents SDK
+    process.env.OPENAI_API_KEY = config.agent.apiKey;
+
+    const agentModel = getAgentModel(config.agent);
+
+    // Create agent
+    const agent = new Agent({
+      name: "vending_machine_operator",
+      model: agentModel,
+      instructions,
+      tools,
+      ...(mcpServer ? { mcpServers: [mcpServer] } : {}),
+    });
+
+    // Maintain conversation history across turns
+    let conversationHistory = [];
+
+    agentRunner = {
+      runDayTurn: async (prompt) => {
+        // Add user message to conversation history
+        conversationHistory.push(user(prompt));
+
+        // Pass conversation history - SDK manages its own state internally
+        const result = await run(agent, conversationHistory, {
+          maxTurns: config.simulation.maxTurns,
+        });
+
+        const response = result.finalOutput || "Agent completed";
+
+        // Add assistant response to conversation history
+        if (response) {
+          conversationHistory.push(assistant(response));
+        }
+
+        return response;
+      },
+    };
+  }
 
   consoleLogger.section("Starting Benchmark");
 
   // Track consecutive low balance days
   let consecutiveLowBalance = 0;
-
-  // Maintain conversation history across turns
-  let conversationHistory = [];
 
   // Main loop
   let running = true;
@@ -357,24 +408,13 @@ async function main() {
     try {
       const prompt = `Current day: ${currentState.simulation.current_day}. Continue managing your business. Use the available tools to take actions autonomously.`;
 
-      // Add user message to conversation history
-      conversationHistory.push(user(prompt));
-
       consoleLogger.llmPrompt(prompt);
 
-      // Pass conversation history - SDK manages its own state internally
-      const result = await run(agent, conversationHistory, {
-        maxTurns: config.simulation.maxTurns,
-      });
+      // Run one agentic day-turn (OpenAI SDK or pi subprocess)
+      const response = await agentRunner.runDayTurn(prompt);
 
       // Log LLM response
-      const response = result.finalOutput || "Agent completed";
       consoleLogger.llmResponse(response);
-
-      // Add assistant response to conversation history
-      if (response) {
-        conversationHistory.push(assistant(response));
-      }
 
       // Log agent response to file
       fileLogger.logMessage("agent", response, {
