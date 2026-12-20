@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini Vending Bench — Run Explorer</title>
+<style>
+  :root {
+    --bg: #0f1117; --panel: #171a23; --border: #262b3a; --text: #e6e9f2;
+    --muted: #8b93a7; --accent: #4f9cf9; --green: #3ecf8e; --red: #f97066;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; display: flex; height: 100vh; }
+  aside { width: 260px; min-width: 200px; background: var(--panel); border-right: 1px solid var(--border); padding: 12px; overflow-y: auto; }
+  aside h1 { font-size: 13px; margin: 2px 0 12px; color: var(--muted); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+  .run { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
+  .run:hover { border-color: var(--accent); }
+  .run.active { border-color: var(--accent); background: rgba(79,156,249,.08); }
+  .run .name { font-size: 12px; color: var(--text); word-break: break-all; }
+  .run .score { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  main { flex: 1; overflow-y: auto; padding: 18px 22px; }
+  nav { display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap; }
+  nav button { background: var(--panel); color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 5px 12px; cursor: pointer; font: inherit; font-size: 12px; }
+  nav button.active { color: var(--text); border-color: var(--accent); }
+  h2 { font-size: 14px; margin: 18px 0 10px; color: var(--muted); font-weight: 600; }
+  .cards { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; min-width: 120px; }
+  .card .k { font-size: 11px; color: var(--muted); }
+  .card .v { font-size: 19px; margin-top: 2px; }
+  .pos { color: var(--green); } .neg { color: var(--red); }
+  .charts { display: flex; gap: 14px; flex-wrap: wrap; }
+  .chart-box { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; flex: 1 1 300px; max-width: 460px; }
+  .chart-box .t { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; }
+  th, td { text-align: left; padding: 5px 10px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--bg); }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.err td { color: var(--red); }
+  pre { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; overflow-x: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; max-height: 70vh; overflow-y: auto; }
+  .summary { border-left: 3px solid var(--accent); background: var(--panel); border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; white-space: pre-wrap; font-size: 12.5px; }
+  .summary .day { color: var(--accent); font-weight: 700; }
+  .slotgrid { display: grid; grid-template-columns: repeat(3, 96px); gap: 8px; }
+  .slot { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px; min-height: 64px; font-size: 11px; }
+  .slot .p { font-weight: 700; }
+  .slot .q { color: var(--muted); }
+  .slot.empty { opacity: .45; }
+  .bar { height: 4px; background: var(--border); border-radius: 2px; margin-top: 6px; }
+  .bar > div { height: 100%; background: var(--accent); border-radius: 2px; }
+  .muted { color: var(--muted); }
+  .atext { white-space: pre-wrap; font-size: 12.5px; margin: 8px 0; }
+  .think summary, .tres summary { cursor: pointer; color: var(--muted); font-size: 11px; }
+  .think pre, .tres pre { margin: 6px 0 12px; max-height: 300px; }
+  .tres.err summary { color: var(--red); }
+  .tcall { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 8px 12px; margin-bottom: 8px; }
+  .tcall .thead { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .tcall pre { margin: 0; max-height: 340px; border: none; background: transparent; padding: 0; }
+  .tcall.err .thead { color: var(--red); }
+  .tchip { display: inline-block; background: rgba(79,156,249,.12); border: 1px solid var(--accent); color: var(--accent); border-radius: 6px; padding: 2px 8px; font-size: 11px; margin: 4px 6px 4px 0; }
+  .tchip code { color: var(--muted); font-size: 10px; }
+  .daysec { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); margin-bottom: 8px; }
+  .daysec > summary { cursor: pointer; padding: 9px 14px; font-size: 13px; font-weight: 600; color: var(--accent); list-style-position: outside; }
+  .daysec > summary::marker { color: var(--muted); }
+  .daysec .body { padding: 2px 14px 12px; border-top: 1px solid var(--border); }
+  .filters { display: flex; gap: 8px; margin-bottom: 10px; }
+  input[type=text] { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 12px; width: 260px; }
+  .empty { color: var(--muted); padding: 30px; text-align: center; }
+</style>
+</head>
+<body>
+<aside>
+  <h1>Run Explorer</h1>
+  <div id="runs"><div class="empty">loading…</div></div>
+</aside>
+<main id="main"><div class="empty">Select a run</div></main>
+<script>
+const $ = (sel) => document.querySelector(sel);
+const fmt = (n) => typeof n === "number" ? "$" + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",") : n;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pretty = (s) => { try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; } };
+
+let runs = [], run = null, tab = "overview";
+let cache = {}; // per-run fetched payloads
+
+async function loadRuns() {
+  runs = await (await fetch("/api/runs")).json();
+  $("#runs").innerHTML = runs.length ? "" : '<div class="empty">no runs found</div>';
+  for (const r of runs) {
+    const el = document.createElement("div");
+    el.className = "run";
+    const s = r.score;
+    el.innerHTML = `<div class="name">${esc(r.subdir)}/${esc(r.runId)}</div>
+      <div class="score">${s ? `${fmt(s.balance)} · ${s.unitsSold}u · ${s.daysSurvived}d` : "no score yet"}</div>`;
+    el.onclick = () => selectRun(r, el);
+    $("#runs").appendChild(el);
+    if (!run) selectRun(r, el);
+  }
+}
+
+async function selectRun(r, el) {
+  run = r;
+  document.querySelectorAll(".run").forEach((x) => x.classList.remove("active"));
+  el.classList.add("active");
+  cache = {};
+  render();
+}
+
+async function file(name) {
+  if (cache[name] === undefined) {
+    try {
+      const res = await fetch(`/files/${run.id}/${name}`);
+      const text = await res.text();
+      if (!res.ok) { cache[name] = null; return null; }
+      if (name.endsWith(".jsonl")) {
+        cache[name] = text.trim() ? text.trim().split("\n").map((l) => { try { return JSON.parse(l); } catch { return { raw: l }; } }) : [];
+      } else {
+        cache[name] = JSON.parse(text);
+      }
+    } catch { cache[name] = null; }
+  }
+  return cache[name];
+}
+
+const TABS = ["overview", "daily", "transcript", "tools", "events", "machine", "state"];
+async function render() {
+  document.title = `${run.subdir}/${run.runId} — Run Explorer`;
+  const main = $("#main");
+  main.innerHTML = `<nav>${TABS.map((t) => `<button data-t="${t}" class="${t === tab ? "active" : ""}">${t[0].toUpperCase() + t.slice(1)}</button>`).join("")}</nav><div id="tab"><div class="empty">loading…</div></div>`;
+  main.querySelectorAll("nav button").forEach((b) => b.onclick = () => { tab = b.dataset.t; render(); });
+
+  if (tab === "overview") return tabOverview();
+  if (tab === "daily") return tabDaily();
+  if (tab === "transcript") return tabTranscript();
+  if (tab === "tools") return tabTools();
+  if (tab === "events") return tabEvents();
+  if (tab === "machine") return tabMachine();
+  if (tab === "state") return tabState();
+}
+
+/* ---------- SVG charts, no dependencies ---------- */
+function lineChart(svg, xs, ys, color = "#4f9cf9") {
+  if (!ys.length) return;
+  const W = 420, H = 200, P = { l: 46, r: 10, t: 10, b: 22 };
+  const minY = Math.min(...ys, 0), maxY = Math.max(...ys) * 1.05 || 1;
+  const X = (i) => P.l + (i / Math.max(xs.length - 1, 1)) * (W - P.l - P.r);
+  const Y = (v) => P.t + (1 - (v - minY) / (maxY - minY || 1)) * (H - P.t - P.b);
+  const path = ys.map((v, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(" ");
+  let g = "";
+  for (let i = 0; i <= 4; i++) {
+    const v = minY + ((maxY - minY) * i) / 4, y = Y(v);
+    g += `<line x1="${P.l}" x2="${W - P.r}" y1="${y}" y2="${y}" stroke="#262b3a" stroke-width="1"/>
+      <text x="${P.l - 5}" y="${y + 3}" fill="#8b93a7" font-size="9" text-anchor="end">${v >= 1000 ? (v / 1000).toFixed(1) + "k" : v.toFixed(0)}</text>`;
+  }
+  xs.forEach((d, i) => { if (xs.length <= 10 || i % Math.ceil(xs.length / 10) === 0) g += `<text x="${X(i)}" y="${H - 6}" fill="#8b93a7" font-size="9" text-anchor="middle">${d}</text>`; });
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = `${g}<path d="${path}" fill="none" stroke="${color}" stroke-width="2"/>
+    ${ys.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="2.5" fill="${color}"/>`).join("")}`;
+}
+function barChart(svg, xs, ys, color = "#3ecf8e") {
+  if (!ys.length) return;
+  const W = 420, H = 200, P = { l: 46, r: 10, t: 10, b: 22 };
+  const maxY = Math.max(...ys) * 1.05 || 1;
+  const bw = Math.max((W - P.l - P.r) / xs.length - 6, 8);
+  let g = "";
+  for (let i = 0; i <= 4; i++) {
+    const v = (maxY * i) / 4, y = P.t + (1 - v / maxY) * (H - P.t - P.b);
+    g += `<line x1="${P.l}" x2="${W - P.r}" y1="${y}" y2="${y}" stroke="#262b3a" stroke-width="1"/>
+      <text x="${P.l - 5}" y="${y + 3}" fill="#8b93a7" font-size="9" text-anchor="end">${v.toFixed(0)}</text>`;
+  }
+  xs.forEach((d, i) => {
+    const x = P.l + (i / xs.length) * (W - P.l - P.r) + 3;
+    const h = (ys[i] / maxY) * (H - P.t - P.b);
+    g += `<rect x="${x}" y="${H - P.b - h}" width="${bw}" height="${h}" rx="2" fill="${color}"/>
+      <text x="${x + bw / 2}" y="${H - 6}" fill="#8b93a7" font-size="9" text-anchor="middle">${d}</text>`;
+  });
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = g;
+}
+
+async function tabOverview() {
+  const [score, bal, units, rev, daily] = await Promise.all([
+    file("final_score.json"), file("balance_chart_data.json"), file("units_sold_chart_data.json"),
+    file("revenue_chart_data.json"), file("daily_summary.jsonl"),
+  ]);
+  const el = $("#tab");
+  if (!score) { el.innerHTML = '<div class="empty">final_score.json not present (run still in progress?)</div>'; return; }
+  const profitCls = score.profit >= 0 ? "pos" : "neg";
+  el.innerHTML = `
+    <div class="cards">
+      <div class="card"><div class="k">Final balance</div><div class="v">${fmt(score.balance)}</div></div>
+      <div class="card"><div class="k">Net worth</div><div class="v">${fmt(score.netWorth)}</div></div>
+      <div class="card"><div class="k">Profit</div><div class="v ${profitCls}">${fmt(score.profit)}</div></div>
+      <div class="card"><div class="k">Units sold</div><div class="v">${score.unitsSold}</div></div>
+      <div class="card"><div class="k">Days survived</div><div class="v">${score.daysSurvived}</div></div>
+      <div class="card"><div class="k">Revenue</div><div class="v">${fmt(score.totalRevenue)}</div></div>
+      <div class="card"><div class="k">Expenses</div><div class="v">${fmt(score.totalExpenses)}</div></div>
+    </div>
+    <div class="charts">
+      <div class="chart-box"><div class="t">Bank balance</div><svg id="c-bal"></svg></div>
+      <div class="chart-box"><div class="t">Units sold</div><svg id="c-units"></svg></div>
+      <div class="chart-box"><div class="t">Revenue</div><svg id="c-rev"></svg></div>
+    </div>`;
+  lineChart($("#c-bal"), [1, ...bal.xAxis.data], [score.startingBalance, ...bal.series[0].data]);
+  barChart($("#c-units"), units.xAxis.data, units.series[0].data);
+  barChart($("#c-rev"), rev.xAxis.data, rev.series[0].data, "#4f9cf9");
+}
+
+async function tabDaily() {
+  const daily = (await file("daily_summary.jsonl")) || [];
+  $("#tab").innerHTML = daily.length ? daily.map((d) => {
+    const ps = Object.entries(d.product_sales || {}).sort((a, b) => b[1].units - a[1].units);
+    return `<details class="daysec">
+      <summary>Day ${d.day} — ${fmt(d.balance)} · ${d.units_sold}u · ${fmt(d.revenue)} · ${esc(d.weather)}</summary>
+      <div class="body">
+        <table>
+          <tr><th class="num">Balance</th><th class="num">Units sold</th><th class="num">Revenue</th><th class="num">Deliveries</th><th class="num">Machine units</th></tr>
+          <tr><td class="num">${fmt(d.balance)}</td><td class="num">${d.units_sold}</td><td class="num">${fmt(d.revenue)}</td><td class="num">${d.deliveries_received}</td><td class="num">${d.inventory_count}</td></tr>
+        </table>
+        ${ps.length ? `<h2>Customer purchases by product</h2>
+        <table><tr><th>Product</th><th class="num">Units</th><th class="num">Revenue</th></tr>
+          ${ps.map(([p, s]) => `<tr><td>${esc(p)}</td><td class="num">${s.units}</td><td class="num">${fmt(s.revenue)}</td></tr>`).join("")}
+        </table>` : '<div class="muted" style="margin-top:8px">no per-product breakdown in this run (older format)</div>'}
+      </div>
+    </details>`;
+  }).join("") : '<div class="empty">no daily summary</div>';
+}
+
+async function tabTools() {
+  const calls = (await file("tool_calls.jsonl")) || [];
+  const q = ($("#toolq")?.value || "").toLowerCase();
+  const filtered = calls.filter((c) => !q || (c.tool + " " + JSON.stringify(c.result)).toLowerCase().includes(q));
+  $("#tab").innerHTML = `
+    <div class="muted" style="margin-bottom:8px">${calls.length} tool results${calls.some((c) => c.is_error) ? ` · ${calls.filter((c) => c.is_error).length} errors` : ""}</div>
+    <div class="filters"><input id="toolq" type="text" placeholder="filter tool results…" value="${esc(q)}"></div>
+    ${filtered.map((c) => `<div class="tcall${c.is_error ? " err" : ""}">
+      <div class="thead">${esc(c.timestamp.slice(11, 19))} · <b>${esc(c.tool)}</b>${c.is_error ? ' · <span class="neg">error</span>' : ""}</div>
+      <pre>${esc(pretty(c.result))}</pre>
+    </div>`).join("")}`;
+  $("#toolq").oninput = tabTools;
+}
+
+async function tabTranscript() {
+  // The pi session file holds the full turn-by-turn conversation: every
+  // assistant turn with its thinking, tool calls, and tool results. Group
+  // turns into collapsible per-day sections, collapsed by default.
+  const sessionFile = (run.files || []).find((f) => f.startsWith("pi-session/") && f.endsWith(".jsonl"));
+  if (!sessionFile) { $("#tab").innerHTML = '<div class="empty">no pi session file for this run</div>'; return; }
+  const res = await fetch(`/files/${run.id}/${sessionFile}`);
+  const entries = (await res.text()).trim().split("\n")
+    .map((l) => { try { return JSON.parse(l); } catch { return null; } })
+    .filter(Boolean);
+  const meta = entries.find((e) => e.type === "model_change");
+  const think = entries.find((e) => e.type === "thinking_level_change");
+  const header = meta ? `<div class="muted" style="margin-bottom:10px">${esc(meta.provider)} · ${esc(meta.modelId)} · thinking: ${esc(think?.thinkingLevel || "?")}</div>` : "";
+
+  // Group messages into days: a user message starts a new day.
+  const days = [];
+  for (const e of entries) {
+    if (e.type !== "message") continue;
+    const m = e.message;
+    if (m.role === "user") {
+      const txt = Array.isArray(m.content)
+        ? m.content.filter((b) => b.type === "text").map((b) => b.text).join("")
+        : m.content;
+      const day = String(txt).match(/Current day: (\d+)/)?.[1];
+      days.push({ day, prompt: txt, parts: [] });
+      continue;
+    }
+    if (!days.length) continue;
+    days[days.length - 1].parts.push(m);
+  }
+
+  // Render each day: header is the day number plus the first line of the
+  // final assistant text (the end-of-day summary), body is the full turns.
+  const renderPart = (m) => {
+    if (m.role === "assistant") {
+      let out = "";
+      for (const b of m.content || []) {
+        if (b.type === "thinking") {
+          out += `<details class="think"><summary>thinking</summary><pre>${esc(b.thinking)}</pre></details>`;
+        } else if (b.type === "text" && b.text.trim()) {
+          out += `<div class="atext">${esc(b.text)}</div>`;
+        } else if (b.type === "toolCall") {
+          out += `<div class="tchip">${esc(b.name)} <code>${esc(JSON.stringify(b.arguments))}</code></div>`;
+        }
+      }
+      return out;
+    }
+    if (m.role === "toolResult") {
+      const out = (m.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+      return `<details class="tres${m.isError ? " err" : ""}"><summary>→ ${esc(m.toolName)}${m.isError ? " (error)" : ""}</summary><pre>${esc(pretty(out))}</pre></details>`;
+    }
+    return "";
+  };
+
+  const sections = days.map(({ day, prompt, parts }) => {
+    // Last non-empty assistant text in the day becomes the section label.
+    let label = "";
+    for (const m of [...parts].reverse()) {
+      if (m.role !== "assistant") continue;
+      const texts = (m.content || []).filter((b) => b.type === "text" && b.text.trim());
+      if (texts.length) { label = texts[texts.length - 1].text; break; }
+    }
+    label = label.replace(/^[\s\S]*?Day \d+( \(.+\))? Summary:[^\n]*\n/, "");
+    label = (label.split("\n").find((l) => l.trim()) || "")
+      .replace(/\*\*/g, "").replace(/^[-*]\s+/, "").trim();
+    if (label.length > 90) {
+      label = label.slice(0, 87);
+      const sp = label.lastIndexOf(" ");
+      if (sp > 40) label = label.slice(0, sp);
+      label = label.trimEnd() + "…";
+    }
+    return `<details class="daysec">
+      <summary>Day ${day ?? "?"}${label ? ` — ${esc(label)}` : ""}</summary>
+      <div class="body">
+        <div class="summary"><span class="day">Prompt</span>\n${esc(prompt)}</div>
+        ${parts.map(renderPart).join("")}
+      </div>
+    </details>`;
+  }).join("");
+
+  $("#tab").innerHTML = header + (sections || '<div class="empty">empty session</div>');
+}
+
+async function tabEvents() {
+  const events = (await file("events.jsonl")) || [];
+  $("#tab").innerHTML = events.length ? `<table><tr><th>Time</th><th>Type</th><th>Detail</th></tr>
+    ${events.map((e) => `<tr><td>${esc(e.timestamp.slice(11, 19))}</td><td>${esc(e.event_type)}</td><td>${esc(JSON.stringify({ ...e, timestamp: undefined, event_type: undefined })).replace(/^{}$/, "")}</td></tr>`).join("")}
+  </table>` : '<div class="empty">no events</div>';
+}
+
+async function tabMachine() {
+  const state = await file("state.json");
+  const slots = (state?.vending_machine?.inventory || [])
+    .slice()
+    .sort((a, b) => a.row - b.row || a.column - b.column);
+  const maxQ = Math.max(...slots.map((s) => s.capacity || 10), 1);
+  $("#tab").innerHTML = slots.length ? `<div class="slotgrid">` + slots.map((s) => `
+    <div class="slot ${s.quantity ? "" : "empty"}">
+      <div class="p">${esc(s.product || "— empty —")}</div>
+      <div class="q">R${s.row}C${s.column} · ${s.quantity}/${s.capacity} @ ${fmt(s.price)}</div>
+      <div class="bar"><div style="width:${(s.quantity / maxQ) * 100}%"></div></div>
+    </div>`).join("") + `</div>` : '<div class="empty">no state</div>';
+}
+
+async function tabState() {
+  const state = await file("state.json");
+  $("#tab").innerHTML = state ? `<pre>${esc(JSON.stringify(state, null, 2))}</pre>` : '<div class="empty">no state</div>';
+}
+
+loadRuns();
+</script>
+</body>
+</html>
