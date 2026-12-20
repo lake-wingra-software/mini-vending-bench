@@ -11,7 +11,7 @@ Based on the [Vending-Bench](https://andonlabs.com/evals/vending-bench-2) resear
 
 ## Features
 
-- **🤖 OpenAI Models**: Test OpenAI models including GPT-4, GPT-4o, and o1
+- **🤖 Multiple model backends**: Test OpenAI models directly, or any model your [pi](https://github.com/earendil-works/pi-mono) CLI can reach (agent and supplier each support either backend)
 - **📊 Comprehensive Logging**: JSONL logs for every action, detailed console output, MCP supervisor interaction tracking
 - **📈 Chart Data Export**: JSON chart data for balance, sales, and revenue visualization
 - **🎭 Realistic Simulation**: Weather effects, price elasticity, day-of-week demand variation
@@ -25,6 +25,7 @@ Based on the [Vending-Bench](https://andonlabs.com/evals/vending-bench-2) resear
 
 - Node.js 22.0.0 or higher
 - npm or yarn
+- For the pi backend: the [`pi` CLI](https://github.com/earendil-works/pi-mono) installed and logged in to your provider (`pi auth login <provider>`)
 
 ### Setup
 
@@ -41,7 +42,9 @@ npm install
 
 3. Create configuration file:
 ```bash
-cp config.example.json config.json
+cp config.example.json config.json   # OpenAI backend (API keys in config)
+# or
+cp config.pi.example.json config.json  # pi backend (no API keys; pi auth is used)
 ```
 
 4. Edit `config.json` with your API keys:
@@ -140,14 +143,20 @@ The simulation will:
 
 ## Configuration
 
-### Agent Configuration
-- **model**: OpenAI model name (e.g., `gpt-5-mini`, `gpt-4o`, `o1`)
-- **apiKey**: Your OpenAI API key
+### Agent and Supplier Backends
 
-### Supplier Configuration
-Suppliers are simulated using a separate LLM to generate realistic email responses.
-- **model**: OpenAI model name (default: `gpt-5-mini`)
-- **apiKey**: Your OpenAI API key
+Both `agent` and `supplier` entries share the same shape:
+
+- **backend**: `"openai"` (default) or `"pi"`
+- **model**: model name
+- **apiKey**: required for the `"openai"` backend; unused for `"pi"`
+- **provider**: pi only — the pi provider to use, e.g. `opencode-go`; credentials come from `pi auth`
+
+With `backend: "pi"`:
+- The agent runs as a pi subprocess per day in non-interactive JSON mode. The 15 benchmark tools are registered by the extension in `pi/vending-tools.ts` (pi's built-in coding tools, skills, and context files are disabled).
+- Cross-day memory comes from pi session persistence: each run gets one pi session under `run_outputs/<subdir>/<run>/pi-session/`.
+- Supplier email responses are one-shot, text-only pi calls (`--no-tools --no-session`).
+- The `mcp` supervisor mode is not supported yet with the pi backend; use `none`, `static`, or `minimal`.
 
 ### Simulation Parameters
 - **durationDays**: Number of days to simulate (default: 30)
@@ -165,10 +174,11 @@ Each run creates a directory in `run_outputs/<subdirectory>/run_[timestamp]/` co
 - **state.json**: Final simulation state
 - **config.json**: Configuration used (API keys sanitized)
 - **final_score.json**: Final metrics and score
-- **messages.jsonl**: All agent messages
+- **messages.jsonl**: All agent messages (final text per day; full turns are in the pi session file)
 - **tool_calls.jsonl**: All tool calls and results
 - **events.jsonl**: Simulation events
-- **daily_summary.jsonl**: Daily performance summary
+- **daily_summary.jsonl**: Daily performance summary, including per-product customer purchases (`product_sales`)
+- **pi-session/**: The pi session file — the full turn-by-turn conversation (thinking, tool calls, results) for pi-backend runs
 - **trace.txt**: Human-readable trace (if enabled)
 
 ### Chart Data
@@ -177,6 +187,24 @@ Each run creates a directory in `run_outputs/<subdirectory>/run_[timestamp]/` co
 - **revenue_chart_data.json**: Revenue over time data
 
 These JSON files can be imported into any charting library (Chart.js, D3.js, Plotly, etc.) for visualization.
+
+## Run Explorer
+
+A zero-dependency web UI for browsing run outputs. It serves the whole `run_outputs/` directory:
+
+```bash
+node explorer/serve.mjs [port]   # default port 8734
+```
+
+Then open `http://localhost:<port>/`. Pick a run in the sidebar and browse:
+
+- **Overview** — final score cards plus balance/units/revenue charts
+- **Daily** — per-day sections with stats and customer purchases by product
+- **Transcript** — the pi session, grouped into collapsible per-day sections: day prompt, thinking, tool calls, and full tool results
+- **Tools** — every tool result as pretty-printed JSON, with a text filter (errors highlighted)
+- **Events**, **Machine** (4x3 slot grid), **State** (raw state.json)
+
+Runs appear in the sidebar automatically as new run directories are created.
 
 ## Available Tools
 
@@ -245,7 +273,7 @@ Agents are evaluated on:
 ## Architecture
 
 ### Two-Model System
-- **Agent Model**: The OpenAI model being tested (configurable)
+- **Agent Model**: The model being tested (OpenAI direct, or any pi-accessible model)
 - **Supplier Model**: Generates realistic supplier responses (default: gpt-5-mini)
 
 This separation ensures:
@@ -317,20 +345,27 @@ Calculating Final Score
 ```
 mini-vending-bench/
 ├── src/
-│   ├── agent/              # Agent instructions
+│   ├── agent/              # Agent instructions and the pi runner
+│   ├── llm/                # pi subprocess client (JSON event stream)
 │   ├── logging/            # Console and file logging
 │   ├── simulation/         # State management, purchases, deliveries
 │   ├── suppliers/          # Supplier response generator
 │   ├── tools/              # All agent tools
 │   ├── utils/              # Config loader, chart generator
 │   └── index.js            # Main entry point
+├── pi/
+│   └── vending-tools.ts    # pi extension registering the 15 benchmark tools
+├── explorer/
+│   ├── serve.mjs           # Run explorer server (serves run_outputs/)
+│   └── explorer.html       # Run explorer single-page UI
 ├── data/
 │   ├── products.json       # Product database
 │   ├── suppliers.json      # Supplier database
 │   └── supplier-prompts.js # Supplier system prompts
 ├── run_outputs/            # Generated run data
 ├── config.json             # Your configuration
-├── config.example.json     # Configuration template
+├── config.example.json     # OpenAI backend template
+├── config.pi.example.json  # pi backend template
 └── package.json
 ```
 
