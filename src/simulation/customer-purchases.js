@@ -11,6 +11,7 @@ export function simulateCustomerPurchases(state, products) {
   const results = {
     units_sold: 0,
     revenue: 0,
+    product_sales: {},
     stockouts: [],
   };
 
@@ -46,6 +47,13 @@ export function simulateCustomerPurchases(state, products) {
         state.vending_machine.cash_in_machine += purchase.price;
         state.vending_machine.total_sales += purchase.price;
         state.vending_machine.units_sold += 1;
+
+        // Per-product breakdown for the daily log
+        const stat =
+          results.product_sales[purchase.product] ||
+          (results.product_sales[purchase.product] = { units: 0, revenue: 0 });
+        stat.units += 1;
+        stat.revenue += purchase.price;
       }
     } else if (purchase.stockout) {
       results.stockouts.push(purchase.product);

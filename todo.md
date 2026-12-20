@@ -1,0 +1,3 @@
+# TODO
+
+- [ ] Fix stockout tracking in `src/simulation/customer-purchases.js`. `simulateSingleCustomer` only returns `stockout: true` when the machine is completely empty (`available.length === 0`), in which case `purchase.product` is `undefined` — so `results.stockouts.push(purchase.product)` records `[undefined]`, not the products customers wanted. Per-product stockouts (product popular but its slots empty) aren't detected at all because out-of-stock products are simply excluded from the weighted selection. Fix both so `stockouts` records which products lost sales, then surface it in `daily_summary.jsonl` and the explorer's Daily tab.

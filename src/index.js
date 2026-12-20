@@ -468,6 +468,7 @@ async function main() {
           balance: stateAfterAgent.finances.balance,
           units_sold: dayUnitsSold,
           revenue: dayRevenue,
+          product_sales: purchaseResults.product_sales || {},
           deliveries_received: stateAfterAgent.deliveries_received_today || 0,
           weather: stateAfterAgent.simulation.weather,
           inventory_count: stateAfterAgent.vending_machine.inventory.reduce(
