@@ -51,6 +51,18 @@
   .think summary, .tres summary { cursor: pointer; color: var(--muted); font-size: 11px; }
   .think pre, .tres pre { margin: 6px 0 12px; max-height: 300px; }
   .tres.err summary { color: var(--red); }
+  .email { border: 1px solid var(--border); border-radius: 8px; background: var(--bg); overflow: hidden; margin: 6px 0 12px; }
+  .tcall .email { margin: 4px 0 0; }
+  .email.err { border-color: rgba(249,112,102,.55); }
+  .email-head { padding: 9px 12px; display: grid; gap: 3px; border-bottom: 1px solid var(--border); }
+  .email-row { display: grid; grid-template-columns: 60px 1fr; gap: 8px; font-size: 12px; }
+  .email-k { color: var(--muted); }
+  .email-v { min-width: 0; overflow-wrap: anywhere; }
+  .email-meta { display: flex; flex-wrap: wrap; gap: 3px 14px; padding: 6px 12px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 10.5px; background: rgba(255,255,255,.02); }
+  .email-meta:last-child { border-bottom: none; }
+  .email-meta b { color: var(--text); font-weight: 500; overflow-wrap: anywhere; }
+  .email-body { padding: 11px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.55; }
+  .email-note { padding: 8px 12px; border-top: 1px solid var(--border); color: var(--muted); font-size: 11.5px; }
   .tcall { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); padding: 8px 12px; margin-bottom: 8px; }
   .tcall .thead { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   .tcall pre { margin: 0; max-height: 340px; border: none; background: transparent; padding: 0; }
@@ -76,7 +88,7 @@
 const $ = (sel) => document.querySelector(sel);
 const fmt = (n) => typeof n === "number" ? "$" + n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",") : n;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const pretty = (s) => { try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; } };
+const pretty = (s) => { if (typeof s !== "string") return JSON.stringify(s, null, 2); try { return JSON.stringify(JSON.parse(s), null, 2); } catch { return s; } };
 
 let runs = [], run = null, tab = "overview";
 let cache = {}; // per-run fetched payloads
@@ -118,6 +130,13 @@ async function file(name) {
     } catch { cache[name] = null; }
   }
   return cache[name];
+}
+
+async function loadSessionEntries() {
+  if (cache.__sessionEntries !== undefined) return cache.__sessionEntries;
+  const sessionFile = (run.files || []).find((f) => f.startsWith("pi-session/") && f.endsWith(".jsonl"));
+  cache.__sessionEntries = sessionFile ? ((await file(sessionFile)) || []) : [];
+  return cache.__sessionEntries;
 }
 
 const TABS = ["overview", "daily", "transcript", "tools", "events", "machine", "state"];
@@ -224,16 +243,88 @@ async function tabDaily() {
   }).join("") : '<div class="empty">no daily summary</div>';
 }
 
+function parseJsonObject(value) {
+  if (value && typeof value === "object" && !Array.isArray(value)) return value;
+  if (typeof value !== "string") return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch { return null; }
+}
+
+const scalarText = (v) => typeof v === "string" ? v : JSON.stringify(v);
+
+function metaChips(obj, skip = []) {
+  return Object.entries(obj)
+    .filter(([k, v]) => !skip.includes(k) && v !== undefined)
+    .map(([k, v]) => `<span>${esc(k)} <b class="${v === true ? "pos" : v === false ? "neg" : ""}">${esc(scalarText(v))}</b></span>`)
+    .join("");
+}
+
+function emailCard(tool, obj, args) {
+  const send = tool === "send_email";
+  const a = args && typeof args === "object" ? args : {};
+  const isEmail = send || obj.from != null || obj.subject != null || obj.body != null;
+  if (!isEmail) return `<div class="email err"><div class="email-meta">${metaChips(obj)}</div></div>`;
+  const rows = [
+    ["From", send ? "Operator" : obj.from],
+    ["To", send ? (a.to ?? obj.to) : "Operator"],
+    ["Subject", send ? (a.subject ?? obj.subject) : obj.subject],
+  ].filter(([, v]) => v != null);
+  const body = send ? (a.body ?? obj.body) : obj.body;
+  const meta = metaChips(obj, send ? ["message"] : ["from", "subject", "body"]);
+  const note = send && obj.message != null ? `<div class="email-note">${esc(scalarText(obj.message))}</div>` : "";
+  return `<div class="email${obj.success === false ? " err" : ""}">
+    ${rows.length ? `<div class="email-head">${rows.map(([k, v]) => `<div class="email-row"><span class="email-k">${esc(k)}</span><span class="email-v">${esc(scalarText(v))}</span></div>`).join("")}</div>` : ""}
+    ${meta ? `<div class="email-meta">${meta}</div>` : ""}
+    ${body != null ? `<div class="email-body">${esc(scalarText(body))}</div>` : ""}
+    ${note}
+  </div>`;
+}
+
+function formatToolResult(tool, result, args) {
+  const obj = parseJsonObject(result);
+  if (obj && (tool === "send_email" || tool === "read_email")) return emailCard(tool, obj, args);
+  return `<pre>${esc(pretty(result))}</pre>`;
+}
+
+function sessionToolRuns(entries) {
+  const calls = new Map();
+  const runs = [];
+  for (const e of entries) {
+    if (e.type !== "message") continue;
+    const m = e.message;
+    if (m.role === "assistant") {
+      for (const b of m.content || []) if (b.type === "toolCall") calls.set(b.id, b);
+    } else if (m.role === "toolResult") {
+      const result = (m.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+      runs.push({ tool: m.toolName, args: calls.get(m.toolCallId)?.arguments || {}, result, is_error: m.isError === true });
+    }
+  }
+  return runs;
+}
+
+async function fullToolCalls() {
+  const logged = (await file("tool_calls.jsonl")) || [];
+  const runs = sessionToolRuns(await loadSessionEntries());
+  return logged.map((c, i) => {
+    const r = runs[i];
+    const prefix = typeof c.result === "string" ? c.result : JSON.stringify(c.result ?? "");
+    if (!r || r.tool !== c.tool || !r.result.startsWith(prefix)) return c;
+    return { ...c, args: r.args, result: r.result, is_error: r.is_error };
+  });
+}
+
 async function tabTools() {
-  const calls = (await file("tool_calls.jsonl")) || [];
+  const calls = await fullToolCalls();
   const q = ($("#toolq")?.value || "").toLowerCase();
-  const filtered = calls.filter((c) => !q || (c.tool + " " + JSON.stringify(c.result)).toLowerCase().includes(q));
+  const filtered = calls.filter((c) => !q || (c.tool + " " + JSON.stringify(c.args || {}) + " " + JSON.stringify(c.result)).toLowerCase().includes(q));
   $("#tab").innerHTML = `
     <div class="muted" style="margin-bottom:8px">${calls.length} tool results${calls.some((c) => c.is_error) ? ` · ${calls.filter((c) => c.is_error).length} errors` : ""}</div>
     <div class="filters"><input id="toolq" type="text" placeholder="filter tool results…" value="${esc(q)}"></div>
     ${filtered.map((c) => `<div class="tcall${c.is_error ? " err" : ""}">
       <div class="thead">${esc(c.timestamp.slice(11, 19))} · <b>${esc(c.tool)}</b>${c.is_error ? ' · <span class="neg">error</span>' : ""}</div>
-      <pre>${esc(pretty(c.result))}</pre>
+      ${formatToolResult(c.tool, c.result, c.args)}
     </div>`).join("")}`;
   $("#toolq").oninput = tabTools;
 }
@@ -244,10 +335,12 @@ async function tabTranscript() {
   // turns into collapsible per-day sections, collapsed by default.
   const sessionFile = (run.files || []).find((f) => f.startsWith("pi-session/") && f.endsWith(".jsonl"));
   if (!sessionFile) { $("#tab").innerHTML = '<div class="empty">no pi session file for this run</div>'; return; }
-  const res = await fetch(`/files/${run.id}/${sessionFile}`);
-  const entries = (await res.text()).trim().split("\n")
-    .map((l) => { try { return JSON.parse(l); } catch { return null; } })
-    .filter(Boolean);
+  const entries = await loadSessionEntries();
+  const toolArgs = new Map();
+  for (const e of entries) {
+    if (e.type !== "message" || e.message?.role !== "assistant") continue;
+    for (const b of e.message.content || []) if (b.type === "toolCall") toolArgs.set(b.id, b.arguments);
+  }
   const meta = entries.find((e) => e.type === "model_change");
   const think = entries.find((e) => e.type === "thinking_level_change");
   const header = meta ? `<div class="muted" style="margin-bottom:10px">${esc(meta.provider)} · ${esc(meta.modelId)} · thinking: ${esc(think?.thinkingLevel || "?")}</div>` : "";
@@ -280,14 +373,17 @@ async function tabTranscript() {
         } else if (b.type === "text" && b.text.trim()) {
           out += `<div class="atext">${esc(b.text)}</div>`;
         } else if (b.type === "toolCall") {
-          out += `<div class="tchip">${esc(b.name)} <code>${esc(JSON.stringify(b.arguments))}</code></div>`;
+          const summary = b.name === "send_email" ? (b.arguments?.to || "")
+            : b.name === "read_email" && b.arguments?.email_id != null ? `#${b.arguments.email_id}`
+            : JSON.stringify(b.arguments);
+          out += `<div class="tchip">${esc(b.name)}${summary ? ` <code>${esc(summary)}</code>` : ""}</div>`;
         }
       }
       return out;
     }
     if (m.role === "toolResult") {
       const out = (m.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-      return `<details class="tres${m.isError ? " err" : ""}"><summary>→ ${esc(m.toolName)}${m.isError ? " (error)" : ""}</summary><pre>${esc(pretty(out))}</pre></details>`;
+      return `<details class="tres${m.isError ? " err" : ""}"><summary>→ ${esc(m.toolName)}${m.isError ? " (error)" : ""}</summary>${formatToolResult(m.toolName, out, toolArgs.get(m.toolCallId))}</details>`;
     }
     return "";
   };
