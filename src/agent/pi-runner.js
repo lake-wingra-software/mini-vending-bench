@@ -11,9 +11,7 @@ import { fileURLToPath } from "url";
 import {
   runPiJson,
   extractFinalAssistantText,
-  extractToolResults,
 } from "../llm/pi-text.js";
-import { FileLogger } from "../logging/file-logger.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const EXTENSION_PATH = join(__dirname, "../../pi/vending-tools.ts");
@@ -34,7 +32,6 @@ export function createPiAgentRunner({ config, instructions, runOutputDir, runId 
   }
 
   const sessionDir = join(runOutputDir, "pi-session");
-  const fileLogger = new FileLogger(runOutputDir);
 
   const baseArgs = [
     "--provider",
@@ -84,12 +81,6 @@ export function createPiAgentRunner({ config, instructions, runOutputDir, runId 
           VENDING_SUPPLIER_MODEL: config.supplier.model,
         },
       });
-
-      // Keep tool_calls.jsonl in the run output (the OpenAI path never
-      // populated it; the pi event stream gives it to us for free).
-      for (const { tool, isError, result } of extractToolResults(events)) {
-        fileLogger.logToolCall(tool, {}, result, { is_error: isError });
-      }
 
       const { text } = extractFinalAssistantText(events);
       return text || "Agent completed";

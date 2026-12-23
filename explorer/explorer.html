@@ -298,25 +298,14 @@ function sessionToolRuns(entries) {
       for (const b of m.content || []) if (b.type === "toolCall") calls.set(b.id, b);
     } else if (m.role === "toolResult") {
       const result = (m.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
-      runs.push({ tool: m.toolName, args: calls.get(m.toolCallId)?.arguments || {}, result, is_error: m.isError === true });
+      runs.push({ timestamp: e.timestamp || "", tool: m.toolName, args: calls.get(m.toolCallId)?.arguments || {}, result, is_error: m.isError === true });
     }
   }
   return runs;
 }
 
-async function fullToolCalls() {
-  const logged = (await file("tool_calls.jsonl")) || [];
-  const runs = sessionToolRuns(await loadSessionEntries());
-  return logged.map((c, i) => {
-    const r = runs[i];
-    const prefix = typeof c.result === "string" ? c.result : JSON.stringify(c.result ?? "");
-    if (!r || r.tool !== c.tool || !r.result.startsWith(prefix)) return c;
-    return { ...c, args: r.args, result: r.result, is_error: r.is_error };
-  });
-}
-
 async function tabTools() {
-  const calls = await fullToolCalls();
+  const calls = sessionToolRuns(await loadSessionEntries());
   const q = ($("#toolq")?.value || "").toLowerCase();
   const filtered = calls.filter((c) => !q || (c.tool + " " + JSON.stringify(c.args || {}) + " " + JSON.stringify(c.result)).toLowerCase().includes(q));
   $("#tab").innerHTML = `

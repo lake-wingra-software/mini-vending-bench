@@ -175,7 +175,6 @@ Each run creates a directory in `run_outputs/<subdirectory>/run_[timestamp]/` co
 - **config.json**: Configuration used (API keys sanitized)
 - **final_score.json**: Final metrics and score
 - **messages.jsonl**: All agent messages (final text per day; full turns are in the pi session file)
-- **tool_calls.jsonl**: All tool calls and results
 - **events.jsonl**: Simulation events
 - **daily_summary.jsonl**: Daily performance summary, including per-product customer purchases (`product_sales`)
 - **pi-session/**: The pi session file — the full turn-by-turn conversation (thinking, tool calls, results) for pi-backend runs

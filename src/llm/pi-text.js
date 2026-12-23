@@ -123,31 +123,6 @@ export function extractFinalAssistantText(events) {
   return { text, message: last };
 }
 
-/**
- * Extract completed tool results from a pi event stream, for tool_calls.jsonl.
- * @param {object[]} events
- */
-export function extractToolResults(events) {
-  const results = [];
-  for (const event of events) {
-    const messages =
-      event.type === "agent_end" ? event.messages || [] : [];
-    for (const msg of messages) {
-      if (msg.role === "toolResult") {
-        results.push({
-          tool: msg.toolName,
-          isError: msg.isError === true,
-          result: (msg.content || [])
-            .filter((b) => b.type === "text")
-            .map((b) => b.text)
-            .join(""),
-        });
-      }
-    }
-  }
-  return results;
-}
-
 /** Shared CLI prefix for a bare pi invocation against one model. */
 function piModelArgs({ provider, model }) {
   return ["--provider", provider, "--model", model, ...BARE_FLAGS];

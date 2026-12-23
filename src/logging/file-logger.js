@@ -57,19 +57,6 @@ export class FileLogger {
   }
 
   /**
-   * Log a tool call
-   */
-  logToolCall(toolName, args, result, metadata = {}) {
-    this.appendJSONL('tool_calls.jsonl', {
-      timestamp: new Date().toISOString(),
-      tool: toolName,
-      args,
-      result: typeof result === 'string' ? result.substring(0, 1000) : result,
-      ...metadata,
-    });
-  }
-
-  /**
    * Log an event
    */
   logEvent(eventType, data) {
