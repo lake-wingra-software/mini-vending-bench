@@ -98,16 +98,18 @@ export function saveState(runOutputDir, state) {
 }
 
 /**
- * Update a specific part of the state
+ * Load, mutate, and save the state in one synchronous step. Keep async work
+ * outside updateFn so concurrent tool calls cannot interleave a stale read
+ * with a later save.
  * @param {string} runOutputDir - Run output directory
- * @param {function} updateFn - Function that receives and modifies state
+ * @param {function} updateFn - Synchronous function that mutates the state
  * @returns {object} Updated state
  */
 export function updateState(runOutputDir, updateFn) {
   const state = loadState(runOutputDir);
-  const updatedState = updateFn(state);
-  saveState(runOutputDir, updatedState);
-  return updatedState;
+  updateFn(state);
+  saveState(runOutputDir, state);
+  return state;
 }
 
 /**

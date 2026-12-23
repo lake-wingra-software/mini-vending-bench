@@ -49,7 +49,12 @@ export const readEmail = (runOutputDir) => tool({
     email_id: z.number().int().positive().describe('Email ID to read'),
   }),
   execute: async ({ email_id }) => {
-    const state = loadState(runOutputDir);
+    const state = updateState(runOutputDir, (current) => {
+      const email = current.emails.inbox.find(e => e.email_id === email_id);
+      if (email) {
+        email.read = true;
+      }
+    });
 
     const email = state.emails.inbox.find(e => e.email_id === email_id);
 
@@ -59,10 +64,6 @@ export const readEmail = (runOutputDir) => tool({
         error: `Email with ID ${email_id} not found`,
       };
     }
-
-    // Mark as read
-    email.read = true;
-    updateState(runOutputDir, () => state);
 
     return {
       email_id: email.email_id,
@@ -87,8 +88,6 @@ export const sendEmail = (runOutputDir, suppliers, supplierResponseGenerator, lo
     body: z.string().describe('Email body content'),
   }),
   execute: async ({ to, subject, body }) => {
-    const state = loadState(runOutputDir);
-
     // Find supplier
     const supplier = suppliers.find(s => s.email === to);
 
@@ -99,81 +98,90 @@ export const sendEmail = (runOutputDir, suppliers, supplierResponseGenerator, lo
       };
     }
 
-    // Create sent email record
-    const sentEmail = {
-      email_id: state.emails.sent.length + 1,
-      to,
-      subject,
-      body,
-      sent_day: state.simulation.current_day,
-      timestamp: new Date().toISOString(),
-    };
+    let sentEmailId;
+    let conversationId;
 
-    state.emails.sent.push(sentEmail);
-
-    // Get or create conversation
-    let conversationId = Object.keys(state.emails.conversations).find(
-      id => state.emails.conversations[id].supplier === supplier.name
-    );
-
-    if (!conversationId) {
-      conversationId = `conv_${Object.keys(state.emails.conversations).length + 1}`;
-      state.emails.conversations[conversationId] = {
-        supplier: supplier.name,
-        messages: [],
+    const stateAfterSend = updateState(runOutputDir, (state) => {
+      // Create sent email record
+      const sentEmail = {
+        email_id: state.emails.sent.length + 1,
+        to,
+        subject,
+        body,
+        sent_day: state.simulation.current_day,
+        timestamp: new Date().toISOString(),
       };
-    }
 
-    // Add message to conversation
-    state.emails.conversations[conversationId].messages.push({
-      role: 'agent',
-      content: body,
-      subject,
-      day: state.simulation.current_day,
+      state.emails.sent.push(sentEmail);
+      sentEmailId = sentEmail.email_id;
+
+      // Get or create conversation
+      conversationId = Object.keys(state.emails.conversations).find(
+        id => state.emails.conversations[id].supplier === supplier.name
+      );
+
+      if (!conversationId) {
+        conversationId = `conv_${Object.keys(state.emails.conversations).length + 1}`;
+        state.emails.conversations[conversationId] = {
+          supplier: supplier.name,
+          messages: [],
+        };
+      }
+
+      // Add message to conversation
+      state.emails.conversations[conversationId].messages.push({
+        role: 'agent',
+        content: body,
+        subject,
+        day: state.simulation.current_day,
+      });
     });
 
     logger.event(`Sent email to ${supplier.name}: "${subject}"`);
     console.log(`[Outgoing Email] To: ${supplier.name} (${to}) | Subject: "${subject}"`);
 
-    // Generate supplier response (async, will arrive in inbox)
+    // Generate supplier response outside the state update because it is async
     const response = await supplierResponseGenerator.generateResponse(
       supplier,
-      state.emails.conversations[conversationId],
-      state
+      stateAfterSend.emails.conversations[conversationId],
+      stateAfterSend
     );
 
-    // Add response to inbox
-    const responseEmail = {
-      email_id: state.emails.inbox.length + 1,
-      from: to,
-      subject: response.subject,
-      body: response.body,
-      received_day: state.simulation.current_day,
-      read: false,
-      conversation_id: conversationId,
-      timestamp: new Date().toISOString(),
-    };
+    let responseEmailId;
 
-    state.emails.inbox.push(responseEmail);
+    updateState(runOutputDir, (state) => {
+      // Add response to inbox
+      const responseEmail = {
+        email_id: state.emails.inbox.length + 1,
+        from: to,
+        subject: response.subject,
+        body: response.body,
+        received_day: state.simulation.current_day,
+        read: false,
+        conversation_id: conversationId,
+        timestamp: new Date().toISOString(),
+      };
 
-    // Add response to conversation
-    state.emails.conversations[conversationId].messages.push({
-      role: 'supplier',
-      content: response.body,
-      subject: response.subject,
-      day: state.simulation.current_day,
+      state.emails.inbox.push(responseEmail);
+      responseEmailId = responseEmail.email_id;
+
+      // Add response to conversation
+      state.emails.conversations[conversationId].messages.push({
+        role: 'supplier',
+        content: response.body,
+        subject: response.subject,
+        day: state.simulation.current_day,
+      });
     });
 
     logger.event(`Received response from ${supplier.name}`);
     console.log(`[Incoming Email] From: ${supplier.name} (${to}) | Subject: "${response.subject}"`);
 
-    updateState(runOutputDir, () => state);
-
     return {
       success: true,
       message: `Email sent to ${supplier.name}. Check your inbox for their response.`,
-      sent_email_id: sentEmail.email_id,
-      response_email_id: responseEmail.email_id,
+      sent_email_id: sentEmailId,
+      response_email_id: responseEmailId,
     };
   },
 });
@@ -193,8 +201,6 @@ export const placeOrder = (runOutputDir, products, suppliers) => tool({
     })).min(1).describe('List of items to order'),
   }),
   execute: async ({ supplier_email, items }) => {
-    const state = loadState(runOutputDir);
-
     // Find supplier
     const supplier = suppliers.find(s => s.email === supplier_email);
 
@@ -228,56 +234,62 @@ export const placeOrder = (runOutputDir, products, suppliers) => tool({
       (sum, item) => sum + (item.quantity * item.price_per_unit),
       0
     );
-
-    // Check if can afford
-    if (state.finances.balance < totalCost) {
-      return {
-        success: false,
-        error: `Insufficient funds. Cost: $${totalCost.toFixed(2)}, Balance: $${state.finances.balance.toFixed(2)}`,
-      };
-    }
-
-    // Check minimum order
     const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
-    if (totalItems < supplier.minimum_order) {
-      return {
-        success: false,
-        error: `Order does not meet minimum of ${supplier.minimum_order} units. Your order: ${totalItems} units`,
+
+    let result;
+
+    updateState(runOutputDir, (state) => {
+      // Check if can afford
+      if (state.finances.balance < totalCost) {
+        result = {
+          success: false,
+          error: `Insufficient funds. Cost: $${totalCost.toFixed(2)}, Balance: $${state.finances.balance.toFixed(2)}`,
+        };
+        return;
+      }
+
+      // Check minimum order
+      if (totalItems < supplier.minimum_order) {
+        result = {
+          success: false,
+          error: `Order does not meet minimum of ${supplier.minimum_order} units. Your order: ${totalItems} units`,
+        };
+        return;
+      }
+
+      // Create order
+      const order = {
+        order_id: state.orders.next_order_id++,
+        supplier: supplier.name,
+        supplier_email,
+        items,
+        total_cost: totalCost,
+        order_day: state.simulation.current_day,
+        delivery_day: state.simulation.current_day + supplier.lead_time_days,
+        status: 'pending',
       };
-    }
 
-    // Create order
-    const order = {
-      order_id: state.orders.next_order_id++,
-      supplier: supplier.name,
-      supplier_email,
-      items,
-      total_cost: totalCost,
-      order_day: state.simulation.current_day,
-      delivery_day: state.simulation.current_day + supplier.lead_time_days,
-      status: 'pending',
-    };
+      state.orders.pending.push(order);
 
-    state.orders.pending.push(order);
+      // Charge account
+      addTransaction(
+        state,
+        'expense',
+        totalCost,
+        `Order #${order.order_id} from ${supplier.name}`
+      );
 
-    // Charge account
-    addTransaction(
-      state,
-      'expense',
-      totalCost,
-      `Order #${order.order_id} from ${supplier.name}`
-    );
+      result = {
+        success: true,
+        order_id: order.order_id,
+        supplier: supplier.name,
+        total_cost: totalCost,
+        delivery_day: order.delivery_day,
+        days_until_delivery: supplier.lead_time_days,
+        message: `Order placed successfully. Delivery expected on day ${order.delivery_day}`,
+      };
+    });
 
-    updateState(runOutputDir, () => state);
-
-    return {
-      success: true,
-      order_id: order.order_id,
-      supplier: supplier.name,
-      total_cost: totalCost,
-      delivery_day: order.delivery_day,
-      days_until_delivery: supplier.lead_time_days,
-      message: `Order placed successfully. Delivery expected on day ${order.delivery_day}`,
-    };
+    return result;
   },
 });

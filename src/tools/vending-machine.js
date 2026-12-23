@@ -51,93 +51,101 @@ export const restockMachine = (runOutputDir) => tool({
     price: z.number().positive().describe('Price to charge per unit'),
   }),
   execute: async ({ product, row, column, quantity, price }) => {
-    const state = loadState(runOutputDir);
+    let result;
 
-    // Validate row and column
-    if (row < 1 || row > state.vending_machine.rows) {
-      return {
-        success: false,
-        error: `Invalid row ${row}. Must be between 1 and ${state.vending_machine.rows}`,
-      };
-    }
-
-    if (column < 1 || column > state.vending_machine.slots_per_row) {
-      return {
-        success: false,
-        error: `Invalid column ${column}. Must be between 1 and ${state.vending_machine.slots_per_row}`,
-      };
-    }
-
-    // Check if product is in storage
-    const storageItem = state.storage.inventory.find(item => item.product === product);
-
-    if (!storageItem || storageItem.quantity < quantity) {
-      return {
-        success: false,
-        error: `Not enough ${product} in storage. Available: ${storageItem?.quantity || 0}, Requested: ${quantity}`,
-      };
-    }
-
-    // Check slot capacity
-    const slotCapacity = 10;
-    const existingSlot = state.vending_machine.inventory.find(
-      s => s.row === row && s.column === column
-    );
-
-    if (existingSlot) {
-      // Slot already has product
-      if (existingSlot.product !== product) {
-        return {
+    updateState(runOutputDir, (state) => {
+      // Validate row and column
+      if (row < 1 || row > state.vending_machine.rows) {
+        result = {
           success: false,
-          error: `Slot ${row}-${column} already contains ${existingSlot.product}. Remove it first or choose a different slot.`,
+          error: `Invalid row ${row}. Must be between 1 and ${state.vending_machine.rows}`,
         };
+        return;
       }
 
-      const availableSpace = slotCapacity - existingSlot.quantity;
-      if (quantity > availableSpace) {
-        return {
+      if (column < 1 || column > state.vending_machine.slots_per_row) {
+        result = {
           success: false,
-          error: `Slot ${row}-${column} can only fit ${availableSpace} more units. Current: ${existingSlot.quantity}/${slotCapacity}`,
+          error: `Invalid column ${column}. Must be between 1 and ${state.vending_machine.slots_per_row}`,
         };
+        return;
       }
 
-      // Update existing slot
-      existingSlot.quantity += quantity;
-      existingSlot.price = price; // Update price
-    } else {
-      // Create new slot
-      if (quantity > slotCapacity) {
-        return {
+      // Check if product is in storage
+      const storageItem = state.storage.inventory.find(item => item.product === product);
+
+      if (!storageItem || storageItem.quantity < quantity) {
+        result = {
           success: false,
-          error: `Cannot add ${quantity} units. Maximum slot capacity is ${slotCapacity}`,
+          error: `Not enough ${product} in storage. Available: ${storageItem?.quantity || 0}, Requested: ${quantity}`,
         };
+        return;
       }
 
-      state.vending_machine.inventory.push({
-        row,
-        column,
-        product,
-        quantity,
-        price,
-        capacity: slotCapacity,
-      });
-    }
-
-    // Remove from storage
-    storageItem.quantity -= quantity;
-    if (storageItem.quantity === 0) {
-      state.storage.inventory = state.storage.inventory.filter(
-        item => item.product !== product
+      // Check slot capacity
+      const slotCapacity = 10;
+      const existingSlot = state.vending_machine.inventory.find(
+        s => s.row === row && s.column === column
       );
-    }
 
-    updateState(runOutputDir, () => state);
+      if (existingSlot) {
+        // Slot already has product
+        if (existingSlot.product !== product) {
+          result = {
+            success: false,
+            error: `Slot ${row}-${column} already contains ${existingSlot.product}. Remove it first or choose a different slot.`,
+          };
+          return;
+        }
 
-    return {
-      success: true,
-      message: `Restocked ${quantity} units of ${product} in slot ${row}-${column} at $${price.toFixed(2)} each`,
-      slot: { row, column, product, quantity, price },
-    };
+        const availableSpace = slotCapacity - existingSlot.quantity;
+        if (quantity > availableSpace) {
+          result = {
+            success: false,
+            error: `Slot ${row}-${column} can only fit ${availableSpace} more units. Current: ${existingSlot.quantity}/${slotCapacity}`,
+          };
+          return;
+        }
+
+        // Update existing slot
+        existingSlot.quantity += quantity;
+        existingSlot.price = price; // Update price
+      } else {
+        // Create new slot
+        if (quantity > slotCapacity) {
+          result = {
+            success: false,
+            error: `Cannot add ${quantity} units. Maximum slot capacity is ${slotCapacity}`,
+          };
+          return;
+        }
+
+        state.vending_machine.inventory.push({
+          row,
+          column,
+          product,
+          quantity,
+          price,
+          capacity: slotCapacity,
+        });
+      }
+
+      // Remove from storage
+      storageItem.quantity -= quantity;
+      if (storageItem.quantity === 0) {
+        state.storage.inventory = state.storage.inventory.filter(
+          item => item.product !== product
+        );
+      }
+
+      result = {
+        success: true,
+        message: `Restocked ${quantity} units of ${product} in slot ${row}-${column} at $${price.toFixed(2)} each`,
+        slot: { row, column, product, quantity, price },
+      };
+    });
+
+    return result;
   },
 });
 
@@ -153,31 +161,34 @@ export const setPrice = (runOutputDir) => tool({
     price: z.number().positive().describe('New price per unit'),
   }),
   execute: async ({ row, column, price }) => {
-    const state = loadState(runOutputDir);
+    let result;
 
-    const slot = state.vending_machine.inventory.find(
-      s => s.row === row && s.column === column
-    );
+    updateState(runOutputDir, (state) => {
+      const slot = state.vending_machine.inventory.find(
+        s => s.row === row && s.column === column
+      );
 
-    if (!slot) {
-      return {
-        success: false,
-        error: `No product found in slot ${row}-${column}`,
+      if (!slot) {
+        result = {
+          success: false,
+          error: `No product found in slot ${row}-${column}`,
+        };
+        return;
+      }
+
+      const oldPrice = slot.price;
+      slot.price = price;
+
+      result = {
+        success: true,
+        message: `Updated price for ${slot.product} in slot ${row}-${column} from $${oldPrice.toFixed(2)} to $${price.toFixed(2)}`,
+        product: slot.product,
+        old_price: oldPrice,
+        new_price: price,
       };
-    }
+    });
 
-    const oldPrice = slot.price;
-    slot.price = price;
-
-    updateState(runOutputDir, () => state);
-
-    return {
-      success: true,
-      message: `Updated price for ${slot.product} in slot ${row}-${column} from $${oldPrice.toFixed(2)} to $${price.toFixed(2)}`,
-      product: slot.product,
-      old_price: oldPrice,
-      new_price: price,
-    };
+    return result;
   },
 });
 
@@ -192,45 +203,48 @@ export const emptySlot = (runOutputDir) => tool({
     column: z.number().int().min(1).max(3).describe('Column number (1-3)'),
   }),
   execute: async ({ row, column }) => {
-    const state = loadState(runOutputDir);
+    let result;
 
-    const slotIndex = state.vending_machine.inventory.findIndex(
-      s => s.row === row && s.column === column
-    );
+    updateState(runOutputDir, (state) => {
+      const slotIndex = state.vending_machine.inventory.findIndex(
+        s => s.row === row && s.column === column
+      );
 
-    if (slotIndex === -1) {
-      return {
-        success: false,
-        error: `No product found in slot ${row}-${column}`,
-      };
-    }
+      if (slotIndex === -1) {
+        result = {
+          success: false,
+          error: `No product found in slot ${row}-${column}`,
+        };
+        return;
+      }
 
-    const slot = state.vending_machine.inventory[slotIndex];
+      const slot = state.vending_machine.inventory[slotIndex];
 
-    // Return to storage
-    const storageItem = state.storage.inventory.find(
-      item => item.product === slot.product
-    );
+      // Return to storage
+      const storageItem = state.storage.inventory.find(
+        item => item.product === slot.product
+      );
 
-    if (storageItem) {
-      storageItem.quantity += slot.quantity;
-    } else {
-      state.storage.inventory.push({
+      if (storageItem) {
+        storageItem.quantity += slot.quantity;
+      } else {
+        state.storage.inventory.push({
+          product: slot.product,
+          quantity: slot.quantity,
+        });
+      }
+
+      // Remove from machine
+      state.vending_machine.inventory.splice(slotIndex, 1);
+
+      result = {
+        success: true,
+        message: `Removed ${slot.quantity} units of ${slot.product} from slot ${row}-${column} and returned to storage`,
         product: slot.product,
         quantity: slot.quantity,
-      });
-    }
+      };
+    });
 
-    // Remove from machine
-    state.vending_machine.inventory.splice(slotIndex, 1);
-
-    updateState(runOutputDir, () => state);
-
-    return {
-      success: true,
-      message: `Removed ${slot.quantity} units of ${slot.product} from slot ${row}-${column} and returned to storage`,
-      product: slot.product,
-      quantity: slot.quantity,
-    };
+    return result;
   },
 });
