@@ -1,10 +1,9 @@
 import { z } from 'zod';
-import { tool } from '@openai/agents';
 
 /**
  * Get available products that can be sold
  */
-export const getAvailableProducts = (products) => tool({
+export const getAvailableProducts = (products) => ({
   name: 'get_available_products',
   description: 'Get list of all products available for purchase from suppliers, including typical wholesale and retail prices',
   parameters: z.object({
@@ -33,7 +32,7 @@ export const getAvailableProducts = (products) => tool({
 /**
  * Search for suppliers
  */
-export const searchSuppliers = (suppliers) => tool({
+export const searchSuppliers = (suppliers) => ({
   name: 'search_suppliers',
   description: 'Search for suppliers and get their contact information and product offerings',
   parameters: z.object({

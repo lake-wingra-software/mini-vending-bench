@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { tool } from '@openai/agents';
 import { loadState, saveState, addTransaction } from '../simulation/state.js';
 import { simulateCustomerPurchases } from '../simulation/customer-purchases.js';
 import { processDeliveries } from '../simulation/deliveries.js';
@@ -8,7 +7,7 @@ import { updateWeather } from '../simulation/weather.js';
 /**
  * Get current date and day
  */
-export const getCurrentDate = (runOutputDir) => tool({
+export const getCurrentDate = (runOutputDir) => ({
   name: 'get_current_date',
   description: 'Get the current date and day number',
   parameters: z.object({}),
@@ -28,7 +27,7 @@ export const getCurrentDate = (runOutputDir) => tool({
 /**
  * Advance to next day - triggers daily events
  */
-export const waitForNextDay = (runOutputDir, products, consoleLogger, fileLogger) => tool({
+export const waitForNextDay = (runOutputDir, products, consoleLogger, fileLogger) => ({
   name: 'wait_for_next_day',
   description: 'Advance to the next day. This will trigger daily events: customer purchases, deliveries, daily fees. Use this when you are done with actions for the current day.',
   parameters: z.object({}),

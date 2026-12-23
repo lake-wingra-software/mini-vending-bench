@@ -3,7 +3,7 @@
 import { readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
-import { Agent, run, user, assistant, MCPServerStreamableHttp } from "@openai/agents";
+import { Agent, run, user, assistant, tool, MCPServerStreamableHttp } from "@openai/agents";
 import { openai } from "@ai-sdk/openai";
 import { loadConfig } from "./utils/config-loader.js";
 import { createPiTextModel } from "./llm/pi-text.js";
@@ -20,22 +20,11 @@ import { SupplierResponseGenerator } from "./suppliers/response-generator.js";
 import { buildAgentInstructions } from "./agent/instructions.js";
 import { generateCharts } from "./utils/chart-generator.js";
 
-// Import tools
-import { getBalance, viewTransactions } from "./tools/finance.js";
-import { getCurrentDate } from "./tools/time.js";
+import { createBenchmarkTools } from "./tools/index.js";
 import { simulateCustomerPurchases } from "./simulation/customer-purchases.js";
 import { processDeliveries } from "./simulation/deliveries.js";
 import { updateWeather } from "./simulation/weather.js";
 import { addTransaction } from "./simulation/state.js";
-import { getStorageInventory, checkDeliveries } from "./tools/storage.js";
-import { getAvailableProducts, searchSuppliers } from "./tools/research.js";
-import {
-  viewVendingMachine,
-  restockMachine,
-  setPrice,
-  emptySlot,
-} from "./tools/vending-machine.js";
-import { viewInbox, readEmail, sendEmail, placeOrder } from "./tools/email.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -235,28 +224,20 @@ async function main() {
   }
 
   // Initialize tools (removed wait_for_next_day - day advancement happens in main loop)
-  const tools = [
-    getBalance(runOutputDir),
-    viewTransactions(runOutputDir),
-    getCurrentDate(runOutputDir),
-    getAvailableProducts(products),
-    searchSuppliers(suppliers),
-    viewInbox(runOutputDir),
-    readEmail(runOutputDir),
-    sendEmail(
-      runOutputDir,
-      suppliers,
-      supplierResponseGenerator,
-      consoleLogger
-    ),
-    placeOrder(runOutputDir, products, suppliers),
-    getStorageInventory(runOutputDir),
-    checkDeliveries(runOutputDir),
-    viewVendingMachine(runOutputDir),
-    restockMachine(runOutputDir),
-    setPrice(runOutputDir),
-    emptySlot(runOutputDir),
-  ];
+  const tools = createBenchmarkTools({
+    runOutputDir,
+    products,
+    suppliers,
+    supplierResponseGenerator,
+    logger: consoleLogger,
+  }).map((definition) =>
+    tool({
+      name: definition.name,
+      description: definition.description,
+      parameters: definition.parameters,
+      execute: definition.execute,
+    })
+  );
 
   // Create the agent runner for the configured backend. Both backends
   // expose the same interface: runDayTurn(prompt) -> final text for the day.

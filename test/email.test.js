@@ -34,7 +34,7 @@ function createRun(t) {
 }
 
 function send(tool, params) {
-  return tool.invoke({}, JSON.stringify(params));
+  return tool.execute(params);
 }
 
 test('concurrent emails keep every sent message and reply', async (t) => {

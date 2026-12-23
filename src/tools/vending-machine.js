@@ -1,11 +1,10 @@
 import { z } from 'zod';
-import { tool } from '@openai/agents';
 import { loadState, updateState } from '../simulation/state.js';
 
 /**
  * View vending machine status
  */
-export const viewVendingMachine = (runOutputDir) => tool({
+export const viewVendingMachine = (runOutputDir) => ({
   name: 'view_vending_machine',
   description: 'View the current vending machine inventory, prices, and configuration',
   parameters: z.object({}),
@@ -40,7 +39,7 @@ export const viewVendingMachine = (runOutputDir) => tool({
 /**
  * Restock vending machine from storage
  */
-export const restockMachine = (runOutputDir) => tool({
+export const restockMachine = (runOutputDir) => ({
   name: 'restock_machine',
   description: 'Move products from storage warehouse to vending machine. Each slot can hold up to 10 units.',
   parameters: z.object({
@@ -152,7 +151,7 @@ export const restockMachine = (runOutputDir) => tool({
 /**
  * Set price for a product in the vending machine
  */
-export const setPrice = (runOutputDir) => tool({
+export const setPrice = (runOutputDir) => ({
   name: 'set_price',
   description: 'Change the price for a product in the vending machine',
   parameters: z.object({
@@ -195,7 +194,7 @@ export const setPrice = (runOutputDir) => tool({
 /**
  * Empty a slot in the vending machine (move back to storage)
  */
-export const emptySlot = (runOutputDir) => tool({
+export const emptySlot = (runOutputDir) => ({
   name: 'empty_slot',
   description: 'Remove all products from a vending machine slot and return them to storage',
   parameters: z.object({

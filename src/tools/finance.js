@@ -1,11 +1,10 @@
 import { z } from 'zod';
-import { tool } from '@openai/agents';
 import { loadState } from '../simulation/state.js';
 
 /**
  * Get current bank account balance
  */
-export const getBalance = (runOutputDir) => tool({
+export const getBalance = (runOutputDir) => ({
   name: 'get_balance',
   description: 'Get the current bank account balance',
   parameters: z.object({}),
@@ -25,7 +24,7 @@ export const getBalance = (runOutputDir) => tool({
 /**
  * View transaction history
  */
-export const viewTransactions = (runOutputDir) => tool({
+export const viewTransactions = (runOutputDir) => ({
   name: 'view_transactions',
   description: 'View transaction history with optional filters',
   parameters: z.object({

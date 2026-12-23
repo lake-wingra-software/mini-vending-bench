@@ -1,11 +1,10 @@
 import { z } from 'zod';
-import { tool } from '@openai/agents';
 import { loadState, updateState, addTransaction } from '../simulation/state.js';
 
 /**
  * View email inbox
  */
-export const viewInbox = (runOutputDir) => tool({
+export const viewInbox = (runOutputDir) => ({
   name: 'view_inbox',
   description: 'View your email inbox with recent messages',
   parameters: z.object({
@@ -42,7 +41,7 @@ export const viewInbox = (runOutputDir) => tool({
 /**
  * Read a specific email
  */
-export const readEmail = (runOutputDir) => tool({
+export const readEmail = (runOutputDir) => ({
   name: 'read_email',
   description: 'Read the full content of a specific email',
   parameters: z.object({
@@ -79,7 +78,7 @@ export const readEmail = (runOutputDir) => tool({
 /**
  * Send an email
  */
-export const sendEmail = (runOutputDir, suppliers, supplierResponseGenerator, logger) => tool({
+export const sendEmail = (runOutputDir, suppliers, supplierResponseGenerator, logger) => ({
   name: 'send_email',
   description: 'Send an email to a supplier. You will receive a response in your inbox, usually within the same day.',
   parameters: z.object({
@@ -189,7 +188,7 @@ export const sendEmail = (runOutputDir, suppliers, supplierResponseGenerator, lo
 /**
  * Place an order
  */
-export const placeOrder = (runOutputDir, products, suppliers) => tool({
+export const placeOrder = (runOutputDir, products, suppliers) => ({
   name: 'place_order',
   description: 'Place an order with a supplier. This will charge your account and schedule delivery.',
   parameters: z.object({

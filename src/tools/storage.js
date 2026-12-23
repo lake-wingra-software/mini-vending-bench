@@ -1,11 +1,10 @@
 import { z } from 'zod';
-import { tool } from '@openai/agents';
 import { loadState } from '../simulation/state.js';
 
 /**
  * Get storage inventory
  */
-export const getStorageInventory = (runOutputDir) => tool({
+export const getStorageInventory = (runOutputDir) => ({
   name: 'get_storage_inventory',
   description: 'View the inventory in your storage warehouse. This is separate from the vending machine inventory.',
   parameters: z.object({}),
@@ -23,7 +22,7 @@ export const getStorageInventory = (runOutputDir) => tool({
 /**
  * Check pending deliveries
  */
-export const checkDeliveries = (runOutputDir) => tool({
+export const checkDeliveries = (runOutputDir) => ({
   name: 'check_deliveries',
   description: 'Check the status of pending deliveries and when they will arrive',
   parameters: z.object({}),
