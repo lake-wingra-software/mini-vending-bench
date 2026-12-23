@@ -1,5 +1,6 @@
 {
-  "_comment": "Only OpenAI models are supported",
+  "_comment": "Example configuration using the OpenAI backend directly. Requires an OpenAI API key in this file.",
+  "backend": "openai",
   "agent": {
     "model": "gpt-5",
     "apiKey": "sk-your-openai-key-here"

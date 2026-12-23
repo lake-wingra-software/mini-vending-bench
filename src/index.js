@@ -179,17 +179,17 @@ async function main() {
 
   consoleLogger.success("Benchmark initialized");
 
+  const backend = config.backend || 'openai';
+
   // Create supplier response generator (uses Vercel AI SDK or the pi adapter)
   const supplierModel =
-    config.supplier.backend === 'pi'
+    backend === 'pi'
       ? createPiTextModel(config.supplier)
       : getVercelModel(config.supplier);
   const supplierResponseGenerator = new SupplierResponseGenerator(
     supplierModel,
     products
   );
-
-  const agentBackend = config.agent.backend || 'openai';
 
   // Validate supervisor configuration based on mode
   if (supervisorMode === 'static' && !config.supervisor?.staticGuidelines) {
@@ -200,7 +200,7 @@ async function main() {
     console.error("❌ Error: MCP supervisor mode selected but no mcpServer configuration found in config.json");
     process.exit(1);
   }
-  if (config.agent.backend === 'pi' && supervisorMode === 'mcp') {
+  if (backend === 'pi' && supervisorMode === 'mcp') {
     console.error("❌ Error: MCP supervisor mode is not supported with the pi backend yet. Use none, static, or minimal.");
     process.exit(1);
   }
@@ -261,7 +261,7 @@ async function main() {
   // Create the agent runner for the configured backend. Both backends
   // expose the same interface: runDayTurn(prompt) -> final text for the day.
   let agentRunner;
-  if (agentBackend === 'pi') {
+  if (backend === 'pi') {
     consoleLogger.info(
       `pi backend: provider=${config.agent.provider} model=${config.agent.model}`
     );
@@ -273,7 +273,7 @@ async function main() {
     });
   } else {
     if (!config.agent.apiKey) {
-      console.error('❌ Error: config.agent.apiKey is required when agent.backend is "openai"');
+      console.error('❌ Error: config.agent.apiKey is required when backend is "openai"');
       process.exit(1);
     }
 

@@ -27,7 +27,7 @@ export function createPiAgentRunner({ config, instructions, runOutputDir, runId 
   const { provider, model } = config.agent;
   if (!provider || !model) {
     throw new Error(
-      'agent.backend "pi" requires agent.provider and agent.model in config.json'
+      'backend "pi" requires agent.provider and agent.model in config.json'
     );
   }
 

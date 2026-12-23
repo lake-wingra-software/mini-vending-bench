@@ -11,7 +11,7 @@ Based on the [Vending-Bench](https://andonlabs.com/evals/vending-bench-2) resear
 
 ## Features
 
-- **🤖 Multiple model backends**: Test OpenAI models directly, or any model your [pi](https://github.com/earendil-works/pi-mono) CLI can reach (agent and supplier each support either backend)
+- **🤖 Multiple model backends**: Test OpenAI models directly, or any model your [pi](https://github.com/earendil-works/pi-mono) CLI can reach (one top-level `backend` setting for the run)
 - **📊 Comprehensive Logging**: JSONL logs for every action, detailed console output, MCP supervisor interaction tracking
 - **📈 Chart Data Export**: JSON chart data for balance, sales, and revenue visualization
 - **🎭 Realistic Simulation**: Weather effects, price elasticity, day-of-week demand variation
@@ -143,11 +143,12 @@ The simulation will:
 
 ## Configuration
 
-### Agent and Supplier Backends
+### Agent and Supplier Backend
+
+The top-level **backend** field selects the backend for the whole run: `"openai"` (default when omitted) or `"pi"`.
 
 Both `agent` and `supplier` entries share the same shape:
 
-- **backend**: `"openai"` (default) or `"pi"`
 - **model**: model name
 - **apiKey**: required for the `"openai"` backend; unused for `"pi"`
 - **provider**: pi only — the pi provider to use, e.g. `opencode-go`; credentials come from `pi auth`

@@ -1,12 +1,11 @@
 {
   "_comment": "Example configuration using the pi CLI as the agent and supplier backend. Requires the pi CLI installed and authenticated with the provider (e.g. `pi auth login opencode-go`). No API keys in this file.",
+  "backend": "pi",
   "agent": {
-    "backend": "pi",
     "provider": "opencode-go",
     "model": "glm-5.3-flash"
   },
   "supplier": {
-    "backend": "pi",
     "provider": "opencode-go",
     "model": "glm-5.3-flash"
   },
